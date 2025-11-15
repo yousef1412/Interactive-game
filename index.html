@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A1 English: Daily Life Match-Up</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Load Tone.js for programmatic sound generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* General styling and font setup */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        /* Custom styles for the game grid and cards */
+        .game-card {
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .game-card:hover:not(.selected):not(.matched) {
+            transform: scale(1.03);
+            box-shadow: 0 8px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .selected {
+            border: 3px solid #3b82f6; /* Blue for selection */
+            transform: scale(1.05);
+            box-shadow: 0 10px 15px rgba(59, 130, 246, 0.5);
+        }
+
+        .matched {
+            cursor: default;
+            background-color: #10b981; /* Green for match */
+            color: white;
+            border: 3px solid #059669;
+            box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); /* Remove shadow after match */
+            animation: match-pulse 0.5s;
+        }
+
+        /* Animation for a successful match */
+        @keyframes match-pulse {
+            0% { transform: scale(1.05); }
+            50% { transform: scale(1.08); background-color: #059669; }
+            100% { transform: scale(1); background-color: #10b981; }
+        }
+
+        .card-icon {
+            font-size: 3rem;
+            margin-bottom: 0.5rem;
+        }
+
+        /* WINNER SIGN STYLES */
+        #winner-sign {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.75);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+        #winner-sign.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        @keyframes pop-in {
+            0% { transform: scale(0.5) rotate(0deg); opacity: 0; }
+            80% { transform: scale(1.1) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1.0) rotate(0deg); }
+        }
+        .winner-content {
+            animation: pop-in 0.6s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="bg-white p-8 md:p-12 rounded-xl shadow-2xl max-w-5xl w-full">
+    <h1 class="text-4xl font-bold text-gray-800 mb-4 text-center">
+        Daily Life Match-Up (A1)
+    </h1>
+    <p class="text-xl text-gray-600 mb-8 text-center">
+        Match the **Verb** with the correct **Noun**. Click one card from each column!
+    </p>
+
+    <div id="game-grid" class="grid grid-cols-2 gap-6 mb-8">
+        <!-- Verbs Column (ID: verb-group) -->
+        <div id="verb-group" class="p-4 bg-indigo-50 rounded-lg shadow-inner">
+            <h2 class="text-2xl font-semibold text-indigo-700 mb-4 border-b-2 border-indigo-300 pb-2">Verbs</h2>
+            <!-- Cards will be injected here -->
+        </div>
+
+        <!-- Nouns Column (ID: noun-group) -->
+        <div id="noun-group" class="p-4 bg-orange-50 rounded-lg shadow-inner">
+            <h2 class="text-2xl font-semibold text-orange-700 mb-4 border-b-2 border-orange-300 pb-2">Nouns / Objects</h2>
+            <!-- Cards will be injected here -->
+        </div>
+    </div>
+
+    <!-- Feedback and Reset Section -->
+    <div class="text-center">
+        <div id="message-box" class="min-h-8 text-lg font-medium"></div>
+        <button id="reset-button" class="mt-6 px-8 py-3 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600 transition duration-150 shadow-md hidden">
+            <i class="fas fa-undo"></i> Start Over
+        </button>
+    </div>
+
+</div>
+
+<!-- WINNER SIGN OVERLAY -->
+<div id="winner-sign" class="hidden">
+    <div class="winner-content bg-yellow-400 p-12 rounded-2xl text-center shadow-2xl transform">
+        <i class="fas fa-trophy text-white text-8xl mb-4 animate-bounce"></i>
+        <h2 class="text-6xl font-extrabold text-white leading-tight">GAME COMPLETE!</h2>
+        <p class="text-3xl text-gray-800 mt-4 font-semibold">Fantastic work on your English vocabulary!</p>
+        <button onclick="document.getElementById('winner-sign').classList.remove('show')" class="mt-6 px-8 py-3 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 transition duration-150 shadow-lg">
+            Close and Reset
+        </button>
+    </div>
+</div>
+<!-- END WINNER SIGN OVERLAY -->
+
+<script>
+    // --- TONE.JS SETUP FOR SOUND EFFECTS ---
+    const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "sine" },
+        envelope: { attack: 0.005, decay: 0.1, sustain: 0.05, release: 0.5 }
+    }).toDestination();
+    
+    const successChord = ["C4", "E4", "G4"]; 
+    const finalWinChord = ["F4", "A4", "C5"]; // A brighter, higher chord for the finale
+
+    function playSuccessSound() {
+        if (Tone.context.state !== 'running') { Tone.start(); }
+        synth.triggerAttackRelease(successChord, "8n"); 
+    }
+    
+    function playFinalWinSound() {
+        if (Tone.context.state !== 'running') { Tone.start(); }
+        // Play the final chord with a slight delay for emphasis
+        synth.triggerAttackRelease(finalWinChord, "4n", Tone.now()); 
+        synth.triggerAttackRelease(finalWinChord, "4n", Tone.now() + 0.1); 
+    }
+    // ----------------------------------------
+
+
+    // Define the pairs for the game.
+    const gamePairs = [
+        { verb: "EAT", noun: "AN APPLE", iconV: "fas fa-utensils", iconN: "fas fa-apple-whole", matchId: 1 },
+        { verb: "DRINK", noun: "COFFEE", iconV: "fas fa-glass-water", iconN: "fas fa-mug-hot", matchId: 2 },
+        { verb: "SLEEP", noun: "IN A BED", iconV: "fas fa-moon", iconN: "fas fa-bed", matchId: 3 },
+        { verb: "READ", noun: "A BOOK", iconV: "fas fa-book-open", iconN: "fas fa-book", matchId: 4 },
+        { verb: "WRITE", noun: "A LETTER", iconV: "fas fa-pen-fancy", iconN: "fas fa-envelope", matchId: 5 },
+        { verb: "WATCH", noun: "TELEVISION", iconV: "fas fa-eye", iconN: "fas fa-tv", matchId: 6 },
+    ];
+
+    let selectedVerb = null;
+    let selectedNoun = null;
+    let matchesFound = 0;
+
+    const verbGroup = document.getElementById('verb-group');
+    const nounGroup = document.getElementById('noun-group');
+    const messageBox = document.getElementById('message-box');
+    const resetButton = document.getElementById('reset-button');
+    const winnerSign = document.getElementById('winner-sign'); // Get the new element
+    const totalMatches = gamePairs.length;
+
+    // Helper function to shuffle an array (Fisher-Yates)
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+
+    // Function to create a game card element
+    function createCard(type, item) {
+        const card = document.createElement('div');
+        card.className = `game-card p-4 text-center rounded-xl bg-white game-card-${type}`;
+        card.setAttribute('data-id', item.matchId);
+        card.setAttribute('data-type', type);
+        
+        const text = type === 'verb' ? item.verb : item.noun;
+        const iconClass = type === 'verb' ? item.iconV : item.iconN;
+
+        card.innerHTML = `
+            <i class="${iconClass} card-icon text-gray-700"></i>
+            <p class="text-2xl font-bold text-gray-800">${text}</p>
+        `;
+
+        card.addEventListener('click', () => handleCardClick(card));
+        return card;
+    }
+
+    // Function to initialize the game board
+    function initializeGame() {
+        verbGroup.innerHTML = '<h2 class="text-2xl font-semibold text-indigo-700 mb-4 border-b-2 border-indigo-300 pb-2">Verbs</h2>';
+        nounGroup.innerHTML = '<h2 class="text-2xl font-semibold text-orange-700 mb-4 border-b-2 border-orange-300 pb-2">Nouns / Objects</h2>';
+        messageBox.textContent = '';
+        resetButton.classList.add('hidden');
+        winnerSign.classList.remove('show'); // Hide the winner sign on reset
+        winnerSign.classList.add('hidden');
+        
+        selectedVerb = null;
+        selectedNoun = null;
+        matchesFound = 0;
+
+        // Shuffle and render verbs
+        const verbs = gamePairs.map(p => ({ verb: p.verb, iconV: p.iconV, matchId: p.matchId }));
+        shuffleArray(verbs);
+        verbs.forEach(v => verbGroup.appendChild(createCard('verb', v)));
+
+        // Shuffle and render nouns
+        const nouns = gamePairs.map(p => ({ noun: p.noun, iconN: p.iconN, matchId: p.matchId }));
+        shuffleArray(nouns);
+        nouns.forEach(n => nounGroup.appendChild(createCard('noun', n)));
+    }
+
+    // Function to handle card click logic
+    function handleCardClick(card) {
+        if (card.classList.contains('matched')) {
+            return;
+        }
+
+        const type = card.getAttribute('data-type');
+        
+        // 1. Handle Selection
+        if (type === 'verb') {
+            if (selectedVerb) selectedVerb.classList.remove('selected');
+            selectedVerb = card;
+            selectedVerb.classList.add('selected');
+            messageBox.textContent = `Selected: ${card.querySelector('p').textContent}. Now choose a Noun.`;
+        } else { // type === 'noun'
+            if (selectedNoun) selectedNoun.classList.remove('selected');
+            selectedNoun = card;
+            selectedNoun.classList.add('selected');
+            messageBox.textContent = `Selected: ${card.querySelector('p').textContent}. Now choose a Verb.`;
+        }
+
+        // 2. Check for Match
+        if (selectedVerb && selectedNoun) {
+            const verbId = selectedVerb.getAttribute('data-id');
+            const nounId = selectedNoun.getAttribute('data-id');
+
+            if (verbId === nounId) {
+                // Correct Match!
+                playSuccessSound(); 
+                
+                messageBox.textContent = `Great! Match found: ${selectedVerb.querySelector('p').textContent} + ${selectedNoun.querySelector('p').textContent}`;
+                
+                // Visually lock the cards
+                selectedVerb.classList.remove('selected');
+                selectedNoun.classList.remove('selected');
+                selectedVerb.classList.add('matched');
+                selectedNoun.classList.add('matched');
+
+                matchesFound++;
+
+                // Reset selection variables
+                selectedVerb = null;
+                selectedNoun = null;
+
+                if (matchesFound === totalMatches) {
+                    messageBox.innerHTML = '<span class="text-xl font-extrabold text-green-600">All matched! Tap below to start over.</span>';
+                    resetButton.classList.remove('hidden');
+                    
+                    // Show the Winner Sign
+                    winnerSign.classList.remove('hidden');
+                    // Use a small timeout to allow CSS transition to run
+                    setTimeout(() => winnerSign.classList.add('show'), 10); 
+                    playFinalWinSound();
+                }
+
+            } else {
+                // Incorrect Match!
+                messageBox.textContent = "Oops! That's not a match. Try again!";
+                
+                // Flash red and reset the selection after a short delay
+                selectedVerb.classList.add('border-red-500', 'bg-red-100');
+                selectedNoun.classList.add('border-red-500', 'bg-red-100');
+
+                setTimeout(() => {
+                    selectedVerb.classList.remove('selected', 'border-red-500', 'bg-red-100');
+                    selectedNoun.classList.remove('selected', 'border-red-500', 'bg-red-100');
+                    selectedVerb = null;
+                    selectedNoun = null;
+                    messageBox.textContent = 'Selection cleared. Try a new pair!';
+                }, 750); 
+            }
+        }
+    }
+
+    // Attach reset event listener
+    resetButton.addEventListener('click', initializeGame);
+    // Also attach initializeGame to the button inside the winner sign
+    winnerSign.querySelector('button').addEventListener('click', initializeGame);
+
+    // Start the game when the page loads
+    window.onload = initializeGame;
+
+</script>
+</body>
+</html>
